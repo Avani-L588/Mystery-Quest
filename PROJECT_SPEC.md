@@ -1,0 +1,172 @@
+# PROJECT_SPEC.md — Mystery Quest: The Detective Puzzle Adventure
+
+## 1. Project Overview
+- **Project Name:** Mystery Quest
+- **Project Type:** Native Android single-player puzzle game
+- **Category:** Detective, mystery, and brain-training game
+- **Target Users:** Students and casual players interested in puzzles, reasoning, and detective games
+- **Primary Objective:** Deliver a polished, fully playable offline Android puzzle game with local progress tracking, progressive rule-based hints, and transparent rule-based adaptive difficulty.
+
+---
+
+## 2. Problem Statement
+Many puzzle games provide fixed challenges without adapting to the player's performance or offering progressive assistance when a player struggles. **Mystery Quest** solves this by providing an engaging detective-style puzzle experience where players solve mysteries across three categories, receive progressive rule-based hints, improve their problem-solving skills, and progress through cases whose difficulty adapts transparently based on their performance.
+
+---
+
+## 3. Approved Requirements & Constraints
+- Native Android application (Kotlin + Jetpack Compose + Material Design 3).
+- Single-player gameplay.
+- Fully offline operation (no internet permission required for core gameplay).
+- No account registration or login.
+- No external API, cloud database, or external AI service.
+- No paid services, ads, or unnecessary hardware permissions.
+- Approximately 15 predefined puzzles across 3 categories (5 per category).
+- Rule-based progressive hint system (not trained AI/ML).
+- Rule-based deterministic adaptive difficulty (not ML).
+- Local progress persistence using Jetpack DataStore (Preferences DataStore).
+
+---
+
+## 4. Core Features (Approved Scope)
+1. **Mystery Challenges:** 15 predefined local puzzles across 3 categories (Riddles, Number Puzzles, Pattern Recognition), displayed one at a time with answer input, submission, validation, feedback, explanation on completion, and duplicate-scoring prevention.
+2. **Smart Hint System:** 3-level progressive rule-based hints considering incorrect attempts, time spent, and hints already requested, without prematurely revealing the answer or allowing sequence bypass.
+3. **Adaptive Difficulty:** Deterministic rule-based engine evaluating consecutive successes, incorrect attempts, hints used, and time taken to adjust difficulty (`EASY`, `MEDIUM`, `HARD`) and select appropriate next puzzles without trapping the player.
+4. **Progress Tracking:** Local persistence via DataStore surviving app close and restart (completed puzzles, total score, earned stars, unlocked cases, completed categories, and adaptive performance metrics).
+5. **Mystery Map:** Interactive case-selection screen displaying cases grouped/tagged by category with visible states (`LOCKED`, `UNLOCKED`, `IN_PROGRESS`, `COMPLETED`), earned stars, and strict lock enforcement.
+
+### Optional Features
+- Subtle restrained animations (splash entrance, feedback transitions).
+- Sound/visual polish only after all core MVP requirements are verified.
+
+### Excluded Features
+- Multiplayer, online leaderboards, cloud synchronization, advertisements, in-app purchases, external authentication, Room database (unless a genuine requirement emerges), external AI APIs, or unapproved extra screens.
+
+---
+
+## 5. Screen Specifications
+1. **Splash Screen:** Detective emblem, app name ("Mystery Quest"), tagline, brief entrance animation, auto-advances smoothly to Home.
+2. **Home Screen:** Title, detective visual identity, Start Mystery button, My Progress button, current score summary, short intro text.
+3. **Mystery Map:** Case-selection interface showing all 15 mysteries across the 3 categories, locked/unlocked/in-progress/completed indicators, and earned stars.
+4. **Puzzle Screen:** Category badge, puzzle title, difficulty indicator, puzzle question, answer input, Submit button, Request Hint button, current score, attempt counter, back navigation, and clear validation feedback (correct, incorrect, empty, invalid, already completed).
+5. **Hint Interface:** Integrated progressive hint panel inside the Puzzle Screen showing unlocked clue levels (1 -> 2 -> 3) clearly without bypassing sequence.
+6. **Puzzle Completion State/Screen:** Success message, points earned, stars earned, correct answer, explanation, and Continue button (next recommended puzzle or Mystery Map).
+7. **Progress Screen:** Total points, total completed puzzles, total stars earned, category-wise progress, current adaptive difficulty level, and mystery completion overview.
+8. **All-Cases-Finished State:** Completion summary when all 15 puzzles are solved, showing final score, total stars, summary, and option to revisit completed puzzles without awarding duplicate points.
+
+---
+
+## 6. Two Primary User Workflows
+- **Workflow A — Play Mystery:** Home -> Start Mystery -> Mystery Map -> Open Unlocked Case -> Read & Answer Puzzle -> Submit / Request Hints -> Complete Puzzle (Score + Stars + Explanation) -> Continue to Next Recommended Case (affected by Adaptive Difficulty).
+- **Workflow B — Track Progress:** Home -> My Progress -> View Total Score, Completed Puzzles, Earned Stars, Category Progress, Adaptive Difficulty, Mystery Status -> Return to Gameplay.
+
+---
+
+## 7. Architecture & Package Structure
+Clean layered architecture under package `com.mysteryquest.app`:
+- `ui/theme`: Material 3 dark detective color palette, typography, and theme (`Color.kt`, `Type.kt`, `Theme.kt`).
+- `ui/components`: Reusable detective UI cards, badges, star indicators, and buttons (added incrementally in Milestone 2+).
+- `ui/screens`: Screen Composables (`SplashScreen`, `HomeScreen`, `MysteryMapScreen`, `PuzzleScreen`, `PuzzleCompletionScreen`, `ProgressScreen`, `AllCasesFinishedScreen`).
+- `navigation`: Compose Navigation routes and `MysteryQuestNavHost`.
+- `data/models`: Immutable Kotlin data classes and enums (`Puzzle`, `PuzzleCategory`, `DifficultyLevel`, `CaseStatus`, `PlayerProgress`, `PuzzleResult`).
+- `data/puzzles`: Predefined offline repository/catalog of 15 puzzles (5 Riddles, 5 Number Puzzles, 5 Pattern Recognition).
+- `data/repository`: `ProgressRepository` backed by Jetpack Preferences DataStore.
+- `game/hints`: Rule-based `HintEngine` managing progressive clue unlocking and attempt/time thresholds.
+- `game/difficulty`: Deterministic `AdaptiveDifficultyEngine` evaluating performance and recommending the next puzzle.
+- `game/scoring`: `ScoringEngine` computing points and stars (1–3 stars) while preventing duplicate scoring.
+- `viewmodel`: `MysteryQuestViewModel` exposing `StateFlow` UI state to screens.
+
+---
+
+## 8. Data Models (Planned for Milestone 3)
+- `PuzzleCategory`: `RIDDLES`, `NUMBER_PUZZLES`, `PATTERN_RECOGNITION`
+- `DifficultyLevel`: `EASY`, `MEDIUM`, `HARD`
+- `CaseStatus`: `LOCKED`, `UNLOCKED`, `IN_PROGRESS`, `COMPLETED`
+- `Puzzle`: `id`, `caseNumber`, `title`, `category`, `difficulty`, `prompt`, `acceptedAnswers`, `hints` (3 levels), `explanation`, `basePoints`
+- `PlayerProgress`: `completedPuzzleIds`, `puzzleStars`, `unlockedPuzzleIds`, `inProgressPuzzleId`, `totalScore`, `currentDifficulty`, `consecutiveGoodSolves`, `recentIncorrectStreak`
+
+---
+
+## 9. Puzzle Definitions (Planned for Milestone 3)
+- 15 original, unambiguous detective-themed puzzles:
+  - 5 Riddles (spanning Easy, Medium, Hard)
+  - 5 Number Puzzles (spanning Easy, Medium, Hard)
+  - 5 Pattern Recognition (spanning Easy, Medium, Hard)
+
+---
+
+## 10. Hint Rules (Planned for Milestone 4)
+- **Level 1 (Gentle Clue):** Available on first hint request or after 1 incorrect attempt / 20s spent.
+- **Level 2 (Specific Direction):** Unlocks only after Level 1 is revealed AND (at least 1 incorrect attempt OR 35s spent OR second deliberate request).
+- **Level 3 (Strong Clue):** Unlocks only after Level 2 is revealed AND (at least 2 incorrect attempts OR 50s spent OR third deliberate request), never directly revealing the final answer.
+- Repeated taps cannot skip levels; max 3 hints per puzzle.
+
+---
+
+## 11. Adaptive Difficulty Rules (Planned for Milestone 5)
+- **Increase Difficulty:** 3 consecutive successful completions with good performance (<= 1 incorrect attempt and <= 1 hint used) steps `EASY -> MEDIUM -> HARD`.
+- **Decrease Difficulty:** Repeated incorrect answers (e.g., >= 3 incorrect attempts on a puzzle or 2 consecutive struggling completions with >= 2 hints and multiple errors) steps `HARD -> MEDIUM -> EASY` when an unsolved puzzle at the easier level exists.
+- **Maintain Difficulty:** Average performance keeps the current level.
+- **Safety:** If no unsolved puzzle exists at the target difficulty, gracefully fall back to the nearest available unsolved difficulty so the player is never trapped.
+
+---
+
+## 12. Storage Design (Planned for Milestone 6)
+- Jetpack DataStore (`androidx.datastore:datastore-preferences`) storing:
+  - `total_score` (Int)
+  - `completed_puzzle_ids` (StringSet)
+  - `unlocked_puzzle_ids` (StringSet)
+  - `in_progress_puzzle_id` (String)
+  - `puzzle_stars_serialized` (String, e.g. `id:stars` entries)
+  - `current_difficulty` (String)
+  - `consecutive_good_solves` (Int)
+  - `recent_struggles` (Int)
+
+---
+
+## 13. Environment & Dependencies
+Detected local environment (verified 2026-12-12):
+- **JDK:** OpenJDK 17.0.20.1 (`JAVA_HOME=C:\Program Files\Eclipse Adoptium\jdk-17.0.20.101-hotspot\`)
+- **Android SDK:** `C:\Users\win11\AppData\Local\Android\Sdk` (Platforms: `android-36`, `android-37.0`; Build-Tools: `36.0.0`)
+- **Android Studio:** Installed at `C:\Program Files\Android\Android Studio`
+- **Gradle:** `9.3.1` (`gradle-9.3.1-all`)
+- **AGP:** `9.1.0`
+- **Kotlin:** `2.2.10` (with Compose Compiler plugin `2.2.10`)
+- **Core Libraries:**
+  - `androidx.core:core-ktx:1.16.0`
+  - `androidx.activity:activity-compose:1.10.1`
+  - `androidx.compose:compose-bom:2026.03.01` (`material3`, `ui`, `ui-graphics`, `ui-tooling-preview`, `material-icons-extended`)
+  - `androidx.navigation:navigation-compose:2.9.0`
+  - `androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4`
+  - `androidx.datastore:datastore-preferences:1.1.7` (to be added in Milestone 6)
+  - Testing: `junit:junit:4.13.2`, `org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0`
+- **Emulator/Device Status:** No AVDs currently configured in `~/.android/avd`; `adb` daemon could not connect inside sandboxed shell.
+
+---
+
+## 14. Development Milestones & Status
+- **Milestone 1: Project Foundation** — *Implemented & Build-Verified* (project setup, Material 3 detective theme, basic navigation, debug APK built, smoke unit test passing; emulator/device launch pending AVD or connected device)
+- **Milestone 2: UI Foundation** — *Pending*
+- **Milestone 3: Puzzle Engine** — *Pending*
+- **Milestone 4: Smart Hints** — *Pending*
+- **Milestone 5: Adaptive Difficulty** — *Pending*
+- **Milestone 6: Progress Persistence (DataStore)** — *Pending*
+- **Milestone 7: Final Integration, Testing & Documentation** — *Pending*
+
+### Completed Features
+- Milestone 1 foundation: Android Gradle project (`com.mysteryquest.app`), dark detective Material 3 theme, adaptive vector launcher icon, offline `AndroidManifest.xml`, and basic 4-route Compose navigation (`Splash` -> `Home` -> `Mystery Map` / `Progress`).
+
+### Pending Features
+- Milestone 2: Full UI Foundation screens (Mystery Map case grid, Puzzle screen, Completion state, Progress layout)
+- Milestone 3: Mystery Challenges (15 puzzles across 3 categories, validation, scoring, explanations)
+- Milestone 4: Smart Hint System (3-level progressive rule-based clues)
+- Milestone 5: Adaptive Difficulty Engine
+- Milestone 6: Local Progress Tracking (DataStore)
+
+### Known Bugs
+- Fixed during Milestone 1: `ic_launcher_foreground.xml` used `android:strokeCap` instead of `android:strokeLineCap` (resolved and rebuilt cleanly).
+
+### Testing Status
+- Build Testing (`./gradlew assembleDebug`): **PASS** (`app-debug.apk` built cleanly).
+- Unit Testing (`./gradlew testDebugUnitTest`): **PASS** (`FoundationSmokeTest`: 1/1 passed).
+- Device / Emulator Launch Testing: **NOT TESTED** (no AVD configured yet in `~/.android/avd`; ready to install and launch in Android Studio or on a connected device/emulator).

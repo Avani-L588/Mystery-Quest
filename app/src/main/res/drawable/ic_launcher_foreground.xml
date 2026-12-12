@@ -1,0 +1,23 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Magnifying glass rim in Electric Blue -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M48,28a20,20 0 1,0 0,40a20,20 0 1,0 0,-40z"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="5" />
+    <!-- Magnifying glass handle in Warm Gold -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M62.5,62.5 L77,77"
+        android:strokeColor="#F5C451"
+        android:strokeLineCap="round"
+        android:strokeWidth="6" />
+    <!-- Inner mystery spark in Warm Gold -->
+    <path
+        android:fillColor="#F5C451"
+        android:pathData="M48,40 L50.5,45.5 L56,48 L50.5,50.5 L48,56 L45.5,50.5 L40,48 L45.5,45.5 Z" />
+</vector>
