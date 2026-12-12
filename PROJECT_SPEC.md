@@ -103,11 +103,11 @@ Clean layered architecture under package `com.mysteryquest.app`:
 
 ---
 
-## 11. Adaptive Difficulty Rules (Planned for Milestone 5)
-- **Increase Difficulty:** 3 consecutive successful completions with good performance (<= 1 incorrect attempt and <= 1 hint used) steps `EASY -> MEDIUM -> HARD`.
-- **Decrease Difficulty:** Repeated incorrect answers (e.g., >= 3 incorrect attempts on a puzzle or 2 consecutive struggling completions with >= 2 hints and multiple errors) steps `HARD -> MEDIUM -> EASY` when an unsolved puzzle at the easier level exists.
-- **Maintain Difficulty:** Average performance keeps the current level.
-- **Safety:** If no unsolved puzzle exists at the target difficulty, gracefully fall back to the nearest available unsolved difficulty so the player is never trapped.
+## 11. Adaptive Difficulty Rules (Implemented in Milestone 5)
+- **Increase Difficulty:** 3 consecutive strong solves (`incorrectAttempts <= 1`, `hintsUsed <= 1`, `elapsedSeconds <= 60`) steps `EASY -> MEDIUM -> HARD` when unsolved puzzles exist at the higher tier.
+- **Decrease Difficulty:** Repeated wrong answers (`incorrectAttempts >= 3`) or consecutive struggling solves (`recentStruggles >= 2`) steps `HARD -> MEDIUM -> EASY` when an easier unsolved puzzle exists, and enables `extraAssistanceMode` in `HintEngine`.
+- **Maintain Difficulty:** Average performance maintains the current difficulty and resets the consecutive-good streak.
+- **Safety & Selection:** `AdaptiveDifficultyEngine.selectNextPuzzle` selects unsolved puzzles matching `targetDifficulty` first and falls back gracefully to the nearest available difficulty if a tier is exhausted. Replays never alter difficulty.
 
 ---
 
@@ -149,7 +149,7 @@ Detected local environment (verified 2026-12-12):
 - **Milestone 2: UI Foundation** — *Implemented & Build-Verified* (Splash, Home, Mystery Map, Puzzle + Hint Interface, Completion, Progress, All-Cases-Finished screens, and full route navigation)
 - **Milestone 3: Puzzle Engine** — *Implemented & Unit-Tested* (15 predefined puzzles across 3 categories, `AnswerValidator`, `ScoringEngine`, `MysteryQuestViewModel`, and live UI state binding)
 - **Milestone 4: Smart Hints** — *Implemented & Unit-Tested* (`HintEngine` deterministic thresholds over attempts, elapsed time, and prior hints; rapid-tap bypass prevention; Detective Clue Notebook UI updates)
-- **Milestone 5: Adaptive Difficulty** — *Pending*
+- **Milestone 5: Adaptive Difficulty** — *Implemented & Unit-Tested* (`AdaptiveDifficultyEngine` rule-based progression, next-puzzle selection with fallback, extra-assistance linkage to `HintEngine`, Completion screen feedback)
 - **Milestone 6: Progress Persistence (DataStore)** — *Pending*
 - **Milestone 7: Final Integration, Testing & Documentation** — *Pending*
 
@@ -158,15 +158,16 @@ Detected local environment (verified 2026-12-12):
 - Milestone 2 UI foundation: `MysteryModels.kt`, `DetectiveComponents.kt`, and all 8 screen layouts wired in `MysteryQuestNavHost`.
 - Milestone 3 puzzle engine: `PuzzleCatalog` (15 puzzles), `AnswerValidator`, `ScoringEngine`, and `MysteryQuestViewModel`.
 - Milestone 4 smart hints: `HintEngine` (3-level progressive clues, attempt/time thresholds, anti-bypass lock, struggle auto-suggestion) + live elapsed timer in `PuzzleScreen`.
+- Milestone 5 adaptive difficulty: `AdaptiveDifficultyEngine` (increase/decrease/maintain rules, next-puzzle selection, fallback handling, transparent Completion screen feedback).
 
 ### Pending Features
-- Milestone 5: Adaptive Difficulty Engine (rule-based difficulty progression & puzzle selection)
 - Milestone 6: Local Progress Tracking (Jetpack DataStore persistence)
+- Milestone 7: Final Integration, Full Testing, `README.md`, `TESTING.md`, `BUG_LOG.md`, `AI_USAGE.md`, and Demo/Viva Prep
 
 ### Known Bugs
 - Fixed during Milestone 1: `ic_launcher_foreground.xml` used `android:strokeCap` instead of `android:strokeLineCap` (resolved and rebuilt cleanly).
 
 ### Testing Status
-- Build Testing (`./gradlew assembleDebug`): **PASS** (`app-debug.apk` built cleanly after Milestone 4 edits).
-- Unit Testing (`./gradlew testDebugUnitTest`): **PASS** (8/8 passed: `FoundationSmokeTest` 1/1, `PuzzleEngineTest` 4/4, `HintEngineTest` 3/3).
+- Build Testing (`./gradlew assembleDebug`): **PASS** (`app-debug.apk` built cleanly after Milestone 5 edits).
+- Unit Testing (`./gradlew testDebugUnitTest`): **PASS** (13/13 passed: `FoundationSmokeTest` 1/1, `PuzzleEngineTest` 4/4, `HintEngineTest` 3/3, `AdaptiveDifficultyTest` 5/5).
 - Device / Emulator Launch & Interactive UI Testing: **NOT TESTED** (no AVD configured yet in `~/.android/avd`).

@@ -35,16 +35,19 @@ import com.mysteryquest.app.data.models.CompletionSummary
 import com.mysteryquest.app.ui.components.DetectiveBackground
 import com.mysteryquest.app.ui.components.DetectiveCardContainer
 import com.mysteryquest.app.ui.components.DetectiveStatCard
+import com.mysteryquest.app.ui.components.DifficultyBadge
 import com.mysteryquest.app.ui.components.StarRow
+import com.mysteryquest.app.ui.theme.CharcoalSurface
 import com.mysteryquest.app.ui.theme.ElectricBlue
 import com.mysteryquest.app.ui.theme.ElevatedCardSurface
 import com.mysteryquest.app.ui.theme.MidnightBackground
+import com.mysteryquest.app.ui.theme.MutedPurple
 import com.mysteryquest.app.ui.theme.SuccessGreen
 import com.mysteryquest.app.ui.theme.WarmGold
 
 /**
  * Screen 6: Puzzle Completion Screen displaying points, stars, confirmed answer,
- * explanation, and navigation to continue to the next mystery or return to the map.
+ * explanation, transparent adaptive difficulty status, and continuation controls.
  */
 @Composable
 fun PuzzleCompletionScreen(
@@ -163,6 +166,38 @@ fun PuzzleCompletionScreen(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+                }
+            }
+
+            if (summary.difficultyFeedback.isNotBlank()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                DetectiveCardContainer(
+                    modifier = Modifier.fillMaxWidth(),
+                    borderColor = MutedPurple.copy(alpha = 0.5f),
+                    containerColor = CharcoalSurface
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Adaptive Difficulty",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MutedPurple
+                            )
+                            DifficultyBadge(difficulty = summary.updatedDifficulty)
+                        }
+                        Text(
+                            text = summary.difficultyFeedback,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 

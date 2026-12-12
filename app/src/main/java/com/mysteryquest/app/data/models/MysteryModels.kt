@@ -113,7 +113,9 @@ data class CompletionSummary(
     val puzzle: Puzzle,
     val pointsEarned: Int,
     val starsEarned: Int,
-    val wasAlreadyCompleted: Boolean
+    val wasAlreadyCompleted: Boolean,
+    val updatedDifficulty: DifficultyLevel = DifficultyLevel.EASY,
+    val difficultyFeedback: String = ""
 )
 
 /**

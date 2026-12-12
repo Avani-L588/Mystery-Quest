@@ -26,19 +26,25 @@ object HintEngine {
 
     const val LEVEL_2_MIN_ATTEMPTS = 1
     const val LEVEL_2_MIN_SECONDS = 25L
+    const val LEVEL_2_ASSISTED_SECONDS = 15L
 
     const val LEVEL_3_MIN_ATTEMPTS = 2
     const val LEVEL_3_MIN_SECONDS = 45L
+    const val LEVEL_3_ASSISTED_SECONDS = 30L
 
     fun evaluateRequest(
         totalHints: Int,
         hintsAlreadyShown: Int,
         incorrectAttempts: Int,
-        elapsedSeconds: Long
+        elapsedSeconds: Long,
+        extraAssistanceMode: Boolean = false
     ): HintRequestResult {
         if (totalHints <= 0 || hintsAlreadyShown >= totalHints) {
             return HintRequestResult.AllRevealed
         }
+
+        val level2Seconds = if (extraAssistanceMode) LEVEL_2_ASSISTED_SECONDS else LEVEL_2_MIN_SECONDS
+        val level3Seconds = if (extraAssistanceMode) LEVEL_3_ASSISTED_SECONDS else LEVEL_3_MIN_SECONDS
 
         val nextLevel = hintsAlreadyShown + 1
         return when (nextLevel) {
@@ -50,7 +56,7 @@ object HintEngine {
 
             2 -> {
                 val meetsThreshold = incorrectAttempts >= LEVEL_2_MIN_ATTEMPTS ||
-                    elapsedSeconds >= LEVEL_2_MIN_SECONDS
+                    elapsedSeconds >= level2Seconds
                 if (meetsThreshold) {
                     HintRequestResult.Unlocked(
                         newUnlockedCount = 2,
@@ -58,7 +64,7 @@ object HintEngine {
                         message = "Hint Level 2 unlocked: A more specific direction."
                     )
                 } else {
-                    val remaining = (LEVEL_2_MIN_SECONDS - elapsedSeconds).coerceAtLeast(1L)
+                    val remaining = (level2Seconds - elapsedSeconds).coerceAtLeast(1L)
                     HintRequestResult.BlockedBySequence(
                         reason = "Consider Hint 1 first—try an answer or wait ${remaining}s to unlock Hint 2."
                     )
@@ -67,7 +73,7 @@ object HintEngine {
 
             else -> {
                 val meetsThreshold = incorrectAttempts >= LEVEL_3_MIN_ATTEMPTS ||
-                    elapsedSeconds >= LEVEL_3_MIN_SECONDS
+                    elapsedSeconds >= level3Seconds
                 if (meetsThreshold) {
                     HintRequestResult.Unlocked(
                         newUnlockedCount = nextLevel,
@@ -75,7 +81,7 @@ object HintEngine {
                         message = "Hint Level $nextLevel unlocked: Strongest clue without giving away the answer."
                     )
                 } else {
-                    val remaining = (LEVEL_3_MIN_SECONDS - elapsedSeconds).coerceAtLeast(1L)
+                    val remaining = (level3Seconds - elapsedSeconds).coerceAtLeast(1L)
                     HintRequestResult.BlockedBySequence(
                         reason = "Try another answer (${LEVEL_3_MIN_ATTEMPTS} wrong attempts) or wait ${remaining}s to unlock Hint $nextLevel."
                     )

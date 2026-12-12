@@ -11,6 +11,7 @@ import com.mysteryquest.app.data.models.MysteryQuestUiState
 import com.mysteryquest.app.data.models.PlayerProgress
 import com.mysteryquest.app.data.models.PuzzleCategory
 import com.mysteryquest.app.data.puzzles.PuzzleCatalog
+import com.mysteryquest.app.game.difficulty.AdaptiveDifficultyEngine
 import com.mysteryquest.app.game.hints.HintEngine
 import com.mysteryquest.app.game.hints.HintRequestResult
 import com.mysteryquest.app.game.scoring.AnswerValidator
@@ -23,8 +24,8 @@ import kotlinx.coroutines.flow.update
 import kotlin.math.max
 
 /**
- * Coordinates gameplay state, answer evaluation, progressive hints, scoring,
- * and screen data for Mystery Quest using reactive [StateFlow].
+ * Coordinates gameplay state, answer evaluation, progressive hints,
+ * adaptive difficulty, scoring, and screen data using reactive [StateFlow].
  */
 class MysteryQuestViewModel(
     private val timeProvider: () -> Long = { System.currentTimeMillis() }
@@ -134,11 +135,13 @@ class MysteryQuestViewModel(
         _uiState.update { state ->
             val active = state.activePuzzle ?: return@update state
             val elapsed = ((timeProvider() - activePuzzleStartTimeMs) / 1000L).coerceAtLeast(0L)
+            val extraAssist = state.progress.recentStruggles > 0
             val decision = HintEngine.evaluateRequest(
                 totalHints = active.puzzle.hints.size,
                 hintsAlreadyShown = active.unlockedHintCount,
                 incorrectAttempts = active.incorrectAttempts,
-                elapsedSeconds = elapsed
+                elapsedSeconds = elapsed,
+                extraAssistanceMode = extraAssist
             )
 
             val updatedActive = when (decision) {
@@ -165,8 +168,8 @@ class MysteryQuestViewModel(
     }
 
     /**
-     * Validates the current answer, updates score/unlocks on success, and returns
-     * true when the puzzle is solved so the UI can navigate to completion.
+     * Validates the current answer, updates score/unlocks/adaptive difficulty on success,
+     * and returns true when the puzzle is solved so the UI can navigate to completion.
      */
     fun submitAnswer(): Boolean {
         refreshElapsedTime()
@@ -223,6 +226,7 @@ class MysteryQuestViewModel(
             }
 
             ValidationResult.Correct -> {
+                val elapsed = ((timeProvider() - activePuzzleStartTimeMs) / 1000L).coerceAtLeast(0L)
                 val evaluation = ScoringEngine.evaluate(
                     puzzle = puzzle,
                     incorrectAttempts = active.incorrectAttempts,
@@ -232,11 +236,33 @@ class MysteryQuestViewModel(
 
                 val prevProgress = state.progress
                 val updatedCompleted = prevProgress.completedPuzzleIds + puzzle.id
-                val nextUnlocked = PuzzleCatalog.nextInCategory(puzzle.id)?.id
+                val remainingUnsolved = allPuzzles.filter { it.id !in updatedCompleted }
+
+                val difficultyAdjustment = AdaptiveDifficultyEngine.evaluateCompletion(
+                    currentDifficulty = prevProgress.currentDifficulty,
+                    consecutiveGoodSolves = prevProgress.consecutiveGoodSolves,
+                    recentStruggles = prevProgress.recentStruggles,
+                    incorrectAttempts = active.incorrectAttempts,
+                    hintsUsed = active.unlockedHintCount,
+                    elapsedSeconds = elapsed,
+                    wasAlreadyCompleted = active.alreadyCompleted,
+                    remainingUnsolvedPuzzles = remainingUnsolved
+                )
+
+                val nextInCategory = PuzzleCatalog.nextInCategory(puzzle.id)?.id
+                val recommendedNext = AdaptiveDifficultyEngine.selectNextPuzzle(
+                    allPuzzles = allPuzzles,
+                    completedPuzzleIds = updatedCompleted,
+                    unlockedPuzzleIds = prevProgress.unlockedPuzzleIds,
+                    targetDifficulty = difficultyAdjustment.newDifficulty,
+                    excludePuzzleId = puzzle.id
+                )?.puzzle?.id
+
                 val updatedUnlocked = buildSet {
                     addAll(prevProgress.unlockedPuzzleIds)
                     add(puzzle.id)
-                    if (nextUnlocked != null) add(nextUnlocked)
+                    if (nextInCategory != null) add(nextInCategory)
+                    if (recommendedNext != null) add(recommendedNext)
                 }
 
                 val existingStars = prevProgress.puzzleStars[puzzle.id] ?: 0
@@ -249,19 +275,25 @@ class MysteryQuestViewModel(
                     unlockedPuzzleIds = updatedUnlocked,
                     puzzleStars = updatedStars,
                     inProgressPuzzleId = if (prevProgress.inProgressPuzzleId == puzzle.id) null else prevProgress.inProgressPuzzleId,
-                    totalScore = prevProgress.totalScore + evaluation.pointsAwarded
+                    totalScore = prevProgress.totalScore + evaluation.pointsAwarded,
+                    currentDifficulty = difficultyAdjustment.newDifficulty,
+                    consecutiveGoodSolves = difficultyAdjustment.newConsecutiveGoodSolves,
+                    recentStruggles = difficultyAdjustment.newRecentStruggles
                 )
 
                 val summary = CompletionSummary(
                     puzzle = puzzle,
                     pointsEarned = evaluation.pointsAwarded,
                     starsEarned = evaluation.starsEarned,
-                    wasAlreadyCompleted = active.alreadyCompleted
+                    wasAlreadyCompleted = active.alreadyCompleted,
+                    updatedDifficulty = difficultyAdjustment.newDifficulty,
+                    difficultyFeedback = difficultyAdjustment.reasonMessage
                 )
 
                 _uiState.value = buildUiState(
                     progress = updatedProgress,
                     activePuzzle = active.copy(
+                        elapsedSeconds = elapsed,
                         feedbackType = AnswerFeedbackType.CORRECT,
                         feedbackMessage = "Case cracked!"
                     ),
@@ -273,15 +305,31 @@ class MysteryQuestViewModel(
     }
 
     /**
-     * Selects the next unlocked, unsolved puzzle so the player can continue gameplay.
+     * Selects the next puzzle using [AdaptiveDifficultyEngine] so difficulty adjustments
+     * directly influence subsequent puzzle selection while never trapping the player.
      */
     fun findNextAvailablePuzzleId(excludePuzzleId: String? = null): String? {
         val progress = _uiState.value.progress
-        return allPuzzles.firstOrNull { puzzle ->
-            puzzle.id != excludePuzzleId &&
-                puzzle.id in progress.unlockedPuzzleIds &&
-                puzzle.id !in progress.completedPuzzleIds
-        }?.id
+        val selection = AdaptiveDifficultyEngine.selectNextPuzzle(
+            allPuzzles = allPuzzles,
+            completedPuzzleIds = progress.completedPuzzleIds,
+            unlockedPuzzleIds = progress.unlockedPuzzleIds,
+            targetDifficulty = progress.currentDifficulty,
+            excludePuzzleId = excludePuzzleId
+        ) ?: return null
+
+        val chosenId = selection.puzzle.id
+        if (chosenId !in progress.unlockedPuzzleIds) {
+            val updatedProgress = progress.copy(
+                unlockedPuzzleIds = progress.unlockedPuzzleIds + chosenId
+            )
+            _uiState.value = buildUiState(
+                progress = updatedProgress,
+                activePuzzle = _uiState.value.activePuzzle,
+                lastCompletion = _uiState.value.lastCompletion
+            )
+        }
+        return chosenId
     }
 
     private fun buildUiState(
