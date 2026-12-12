@@ -39,18 +39,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import com.mysteryquest.app.data.models.MysteryCaseItem
+import com.mysteryquest.app.data.models.ActivePuzzleState
+import com.mysteryquest.app.data.models.AnswerFeedbackType
 import com.mysteryquest.app.ui.components.CategoryBadge
 import com.mysteryquest.app.ui.components.DetectiveBackground
 import com.mysteryquest.app.ui.components.DetectiveCardContainer
@@ -66,63 +62,22 @@ import com.mysteryquest.app.ui.theme.SubtleBorder
 import com.mysteryquest.app.ui.theme.SuccessGreen
 import com.mysteryquest.app.ui.theme.WarmGold
 
-enum class AnswerFeedbackType {
-    NONE,
-    EMPTY,
-    INCORRECT,
-    CORRECT,
-    ALREADY_COMPLETED
-}
-
 /**
- * Screen 4 & Screen 5: Puzzle Screen + Integrated Progressive Hint Interface.
- * Milestone 2 implements the complete layout, input validation, and progressive hint reveal;
- * Milestones 3–5 will plug in the 15-puzzle catalog, scoring, and threshold-driven engines.
+ * Screen 4 & Screen 5: Puzzle Screen + Integrated Progressive Hint Interface
+ * driven directly by [ActivePuzzleState] from the ViewModel.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PuzzleScreen(
-    caseItem: MysteryCaseItem,
+    activeState: ActivePuzzleState,
     currentScore: Int,
-    alreadyCompleted: Boolean,
-    onBack: () -> Unit,
-    onPuzzleSolved: (String) -> Unit
+    onAnswerChange: (String) -> Unit,
+    onSubmitAnswer: () -> Unit,
+    onRequestHint: () -> Unit,
+    onBack: () -> Unit
 ) {
-    val puzzle = caseItem.puzzle
-    var answerText by remember(puzzle.id) { mutableStateOf("") }
-    var attempts by remember(puzzle.id) { mutableIntStateOf(0) }
-    var unlockedHintCount by remember(puzzle.id) { mutableIntStateOf(0) }
-    var feedbackType by remember(puzzle.id) {
-        mutableStateOf(if (alreadyCompleted) AnswerFeedbackType.ALREADY_COMPLETED else AnswerFeedbackType.NONE)
-    }
-    var feedbackMessage by remember(puzzle.id) {
-        mutableStateOf(
-            if (alreadyCompleted) {
-                "Case already solved! You may review or replay it without earning duplicate points."
-            } else {
-                ""
-            }
-        )
-    }
-
-    val submitAction = {
-        val trimmed = answerText.trim()
-        if (trimmed.isEmpty()) {
-            feedbackType = AnswerFeedbackType.EMPTY
-            feedbackMessage = "Please enter your detective answer before submitting."
-        } else {
-            attempts += 1
-            val isCorrect = puzzle.acceptedAnswers.any { it.equals(trimmed, ignoreCase = true) }
-            if (isCorrect) {
-                feedbackType = AnswerFeedbackType.CORRECT
-                feedbackMessage = "Case cracked!"
-                onPuzzleSolved(puzzle.id)
-            } else {
-                feedbackType = AnswerFeedbackType.INCORRECT
-                feedbackMessage = "Not quite right. Review the clue carefully or request a hint."
-            }
-        }
-    }
+    val puzzle = activeState.puzzle
+    val hintsRemaining = activeState.unlockedHintCount < puzzle.hints.size
 
     Scaffold(
         topBar = {
@@ -173,7 +128,6 @@ fun PuzzleScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Header metadata row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -184,25 +138,36 @@ fun PuzzleScreen(
                         DifficultyBadge(difficulty = puzzle.difficulty)
                     }
                     Text(
-                        text = "Attempts: $attempts",
+                        text = "Wrong Attempts: ${activeState.incorrectAttempts}",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                // Puzzle prompt card
                 DetectiveCardContainer(
                     modifier = Modifier.fillMaxWidth(),
                     borderColor = ElectricBlue.copy(alpha = 0.45f),
                     containerColor = ElevatedCardSurface
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {
-                        Text(
-                            text = puzzle.title,
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = puzzle.title,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "${puzzle.basePoints} pts",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = WarmGold
+                            )
+                        }
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = puzzle.prompt,
@@ -212,21 +177,22 @@ fun PuzzleScreen(
                     }
                 }
 
-                // Feedback banner
-                if (feedbackType != AnswerFeedbackType.NONE) {
-                    FeedbackBanner(type = feedbackType, message = feedbackMessage)
+                if (activeState.feedbackType != AnswerFeedbackType.NONE) {
+                    FeedbackBanner(
+                        type = activeState.feedbackType,
+                        message = activeState.feedbackMessage
+                    )
                 }
 
-                // Answer input & actions
                 OutlinedTextField(
-                    value = answerText,
-                    onValueChange = { answerText = it },
+                    value = activeState.answerInput,
+                    onValueChange = onAnswerChange,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Your Answer") },
                     placeholder = { Text("Type your deduction...") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { submitAction() }),
+                    keyboardActions = KeyboardActions(onDone = { onSubmitAnswer() }),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = ElectricBlue,
                         unfocusedBorderColor = SubtleBorder,
@@ -240,7 +206,7 @@ fun PuzzleScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Button(
-                        onClick = submitAction,
+                        onClick = onSubmitAnswer,
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp),
@@ -254,44 +220,39 @@ fun PuzzleScreen(
                     }
 
                     OutlinedButton(
-                        onClick = {
-                            if (unlockedHintCount < puzzle.hints.size) {
-                                unlockedHintCount += 1
-                            }
-                        },
-                        enabled = unlockedHintCount < puzzle.hints.size,
+                        onClick = onRequestHint,
+                        enabled = hintsRemaining,
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp),
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(
                             1.dp,
-                            if (unlockedHintCount < puzzle.hints.size) WarmGold else LockedGrey
+                            if (hintsRemaining) WarmGold else LockedGrey
                         )
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Lightbulb,
                             contentDescription = null,
-                            tint = if (unlockedHintCount < puzzle.hints.size) WarmGold else LockedGrey,
+                            tint = if (hintsRemaining) WarmGold else LockedGrey,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (unlockedHintCount < puzzle.hints.size) {
-                                "Hint (${unlockedHintCount}/${puzzle.hints.size})"
+                            text = if (hintsRemaining) {
+                                "Hint (${activeState.unlockedHintCount}/${puzzle.hints.size})"
                             } else {
                                 "All Hints Shown"
                             },
-                            color = if (unlockedHintCount < puzzle.hints.size) WarmGold else LockedGrey,
+                            color = if (hintsRemaining) WarmGold else LockedGrey,
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }
 
-                // Screen 5: Progressive Hint Interface
                 HintInterfacePanel(
                     hints = puzzle.hints,
-                    unlockedCount = unlockedHintCount
+                    unlockedCount = activeState.unlockedHintCount
                 )
             }
         }
@@ -304,7 +265,7 @@ private fun FeedbackBanner(
     message: String
 ) {
     val accent = when (type) {
-        AnswerFeedbackType.EMPTY -> WarmGold
+        AnswerFeedbackType.EMPTY, AnswerFeedbackType.INVALID -> WarmGold
         AnswerFeedbackType.INCORRECT -> ErrorCoral
         AnswerFeedbackType.CORRECT -> SuccessGreen
         AnswerFeedbackType.ALREADY_COMPLETED -> ElectricBlue

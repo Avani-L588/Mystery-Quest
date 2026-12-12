@@ -1,18 +1,16 @@
 package com.mysteryquest.app.navigation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.mysteryquest.app.data.models.CaseStatus
-import com.mysteryquest.app.data.models.CategoryProgress
-import com.mysteryquest.app.data.models.DifficultyLevel
-import com.mysteryquest.app.data.models.Milestone2SampleCases
-import com.mysteryquest.app.data.models.PuzzleCategory
+import com.mysteryquest.app.data.models.CompletionSummary
 import com.mysteryquest.app.ui.screens.AllCasesFinishedScreen
 import com.mysteryquest.app.ui.screens.HomeScreen
 import com.mysteryquest.app.ui.screens.MysteryMapScreen
@@ -20,22 +18,17 @@ import com.mysteryquest.app.ui.screens.ProgressScreen
 import com.mysteryquest.app.ui.screens.PuzzleCompletionScreen
 import com.mysteryquest.app.ui.screens.PuzzleScreen
 import com.mysteryquest.app.ui.screens.SplashScreen
+import com.mysteryquest.app.viewmodel.MysteryQuestViewModel
 
 /**
- * Defines the complete Compose Navigation graph for Mystery Quest.
- * Milestone 2 wires every screen using sample UI data; Milestones 3-6 will connect
- * the real Puzzle Engine, Hint Engine, Adaptive Difficulty Engine, and DataStore ViewModel.
+ * Defines the Compose Navigation graph connected to [MysteryQuestViewModel].
  */
 @Composable
 fun MysteryQuestNavHost(
-    navController: NavHostController = rememberNavController()
+    navController: NavHostController = rememberNavController(),
+    viewModel: MysteryQuestViewModel = viewModel()
 ) {
-    val sampleCases = remember { Milestone2SampleCases.sampleCases }
-    val completedCount = sampleCases.count { it.status == CaseStatus.COMPLETED }
-    val unlockedCount = sampleCases.count { it.status != CaseStatus.LOCKED }
-    val lockedCount = sampleCases.count { it.status == CaseStatus.LOCKED }
-    val earnedStars = sampleCases.sumOf { it.earnedStars }
-    val sampleScore = earnedStars * 50
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     NavHost(
         navController = navController,
@@ -53,10 +46,10 @@ fun MysteryQuestNavHost(
 
         composable(NavRoutes.HOME) {
             HomeScreen(
-                currentScore = sampleScore,
-                completedCount = completedCount,
-                totalCount = sampleCases.size,
-                earnedStars = earnedStars,
+                currentScore = uiState.progress.totalScore,
+                completedCount = uiState.completedCount,
+                totalCount = uiState.totalCount,
+                earnedStars = uiState.totalEarnedStars,
                 onStartMystery = { navController.navigate(NavRoutes.MYSTERY_MAP) },
                 onViewProgress = { navController.navigate(NavRoutes.PROGRESS) }
             )
@@ -64,9 +57,11 @@ fun MysteryQuestNavHost(
 
         composable(NavRoutes.MYSTERY_MAP) {
             MysteryMapScreen(
-                cases = sampleCases,
+                cases = uiState.cases,
                 onCaseSelected = { puzzleId ->
-                    navController.navigate(NavRoutes.puzzleRoute(puzzleId))
+                    if (viewModel.openCase(puzzleId)) {
+                        navController.navigate(NavRoutes.puzzleRoute(puzzleId))
+                    }
                 },
                 onBack = { navController.popBackStack() }
             )
@@ -75,21 +70,24 @@ fun MysteryQuestNavHost(
         composable(
             route = NavRoutes.PUZZLE,
             arguments = listOf(navArgument(NavRoutes.PUZZLE_ARG) { type = NavType.StringType })
-        ) { backStackEntry ->
-            val puzzleId = backStackEntry.arguments?.getString(NavRoutes.PUZZLE_ARG).orEmpty()
-            val caseItem = sampleCases.firstOrNull { it.puzzle.id == puzzleId } ?: sampleCases.first()
-
-            PuzzleScreen(
-                caseItem = caseItem,
-                currentScore = sampleScore,
-                alreadyCompleted = caseItem.status == CaseStatus.COMPLETED,
-                onBack = { navController.popBackStack() },
-                onPuzzleSolved = { solvedId ->
-                    navController.navigate(NavRoutes.completionRoute(solvedId)) {
-                        popUpTo(NavRoutes.PUZZLE) { inclusive = true }
-                    }
-                }
-            )
+        ) {
+            val activeState = uiState.activePuzzle
+            if (activeState != null) {
+                PuzzleScreen(
+                    activeState = activeState,
+                    currentScore = uiState.progress.totalScore,
+                    onAnswerChange = viewModel::onAnswerInputChanged,
+                    onSubmitAnswer = {
+                        if (viewModel.submitAnswer()) {
+                            navController.navigate(NavRoutes.completionRoute(activeState.puzzle.id)) {
+                                popUpTo(NavRoutes.PUZZLE) { inclusive = true }
+                            }
+                        }
+                    },
+                    onRequestHint = viewModel::requestHint,
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
 
         composable(
@@ -97,23 +95,24 @@ fun MysteryQuestNavHost(
             arguments = listOf(navArgument(NavRoutes.PUZZLE_ARG) { type = NavType.StringType })
         ) { backStackEntry ->
             val puzzleId = backStackEntry.arguments?.getString(NavRoutes.PUZZLE_ARG).orEmpty()
-            val caseItem = sampleCases.firstOrNull { it.puzzle.id == puzzleId } ?: sampleCases.first()
-            val nextOpenCase = sampleCases.firstOrNull {
-                it.puzzle.id != puzzleId &&
-                    (it.status == CaseStatus.UNLOCKED || it.status == CaseStatus.IN_PROGRESS)
-            }
+            val fallbackCase = uiState.cases.firstOrNull { it.puzzle.id == puzzleId } ?: uiState.cases.first()
+            val summary = uiState.lastCompletion ?: CompletionSummary(
+                puzzle = fallbackCase.puzzle,
+                pointsEarned = 0,
+                starsEarned = fallbackCase.earnedStars.coerceAtLeast(1),
+                wasAlreadyCompleted = true
+            )
 
             PuzzleCompletionScreen(
-                puzzle = caseItem.puzzle,
-                pointsEarned = if (caseItem.status == CaseStatus.COMPLETED) 0 else caseItem.puzzle.basePoints,
-                starsEarned = if (caseItem.earnedStars > 0) caseItem.earnedStars else 3,
+                summary = summary,
                 onContinueNext = {
-                    if (nextOpenCase != null) {
-                        navController.navigate(NavRoutes.puzzleRoute(nextOpenCase.puzzle.id)) {
+                    val nextId = viewModel.findNextAvailablePuzzleId(excludePuzzleId = summary.puzzle.id)
+                    if (uiState.allCasesCompleted || nextId == null) {
+                        navController.navigate(NavRoutes.ALL_FINISHED) {
                             popUpTo(NavRoutes.COMPLETION) { inclusive = true }
                         }
-                    } else {
-                        navController.navigate(NavRoutes.ALL_FINISHED) {
+                    } else if (viewModel.openCase(nextId)) {
+                        navController.navigate(NavRoutes.puzzleRoute(nextId)) {
                             popUpTo(NavRoutes.COMPLETION) { inclusive = true }
                         }
                     }
@@ -125,26 +124,16 @@ fun MysteryQuestNavHost(
         }
 
         composable(NavRoutes.PROGRESS) {
-            val categoryProgress = PuzzleCategory.entries.map { category ->
-                val catCases = sampleCases.filter { it.puzzle.category == category }
-                CategoryProgress(
-                    category = category,
-                    completedCount = catCases.count { it.status == CaseStatus.COMPLETED },
-                    totalCount = catCases.size,
-                    earnedStars = catCases.sumOf { it.earnedStars },
-                    maxStars = catCases.size * 3
-                )
-            }
             ProgressScreen(
-                totalScore = sampleScore,
-                completedCount = completedCount,
-                totalCount = sampleCases.size,
-                earnedStars = earnedStars,
-                maxStars = sampleCases.size * 3,
-                unlockedCount = unlockedCount,
-                lockedCount = lockedCount,
-                currentDifficulty = DifficultyLevel.EASY,
-                categoryProgressList = categoryProgress,
+                totalScore = uiState.progress.totalScore,
+                completedCount = uiState.completedCount,
+                totalCount = uiState.totalCount,
+                earnedStars = uiState.totalEarnedStars,
+                maxStars = uiState.maxPossibleStars,
+                unlockedCount = uiState.unlockedCount,
+                lockedCount = uiState.lockedCount,
+                currentDifficulty = uiState.progress.currentDifficulty,
+                categoryProgressList = uiState.categoryProgress,
                 onReturnToGameplay = {
                     navController.navigate(NavRoutes.MYSTERY_MAP) {
                         popUpTo(NavRoutes.HOME)
@@ -156,10 +145,10 @@ fun MysteryQuestNavHost(
 
         composable(NavRoutes.ALL_FINISHED) {
             AllCasesFinishedScreen(
-                finalScore = sampleScore,
-                totalStars = earnedStars,
-                maxStars = sampleCases.size * 3,
-                totalCompleted = completedCount,
+                finalScore = uiState.progress.totalScore,
+                totalStars = uiState.totalEarnedStars,
+                maxStars = uiState.maxPossibleStars,
+                totalCompleted = uiState.completedCount,
                 onRevisitMap = {
                     navController.popBackStack(NavRoutes.MYSTERY_MAP, inclusive = false)
                 },

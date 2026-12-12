@@ -31,7 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.mysteryquest.app.data.models.Puzzle
+import com.mysteryquest.app.data.models.CompletionSummary
 import com.mysteryquest.app.ui.components.DetectiveBackground
 import com.mysteryquest.app.ui.components.DetectiveCardContainer
 import com.mysteryquest.app.ui.components.DetectiveStatCard
@@ -48,12 +48,12 @@ import com.mysteryquest.app.ui.theme.WarmGold
  */
 @Composable
 fun PuzzleCompletionScreen(
-    puzzle: Puzzle,
-    pointsEarned: Int,
-    starsEarned: Int,
+    summary: CompletionSummary,
     onContinueNext: () -> Unit,
     onBackToMap: () -> Unit
 ) {
+    val puzzle = summary.puzzle
+
     DetectiveBackground {
         Column(
             modifier = Modifier
@@ -98,9 +98,18 @@ fun PuzzleCompletionScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
+            if (summary.wasAlreadyCompleted) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Replayed case — no duplicate points awarded",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ElectricBlue
+                )
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
 
-            StarRow(earnedStars = starsEarned, starSize = 34.dp)
+            StarRow(earnedStars = summary.starsEarned, starSize = 34.dp)
 
             Spacer(modifier = Modifier.height(22.dp))
 
@@ -110,13 +119,13 @@ fun PuzzleCompletionScreen(
             ) {
                 DetectiveStatCard(
                     label = "Points Awarded",
-                    value = "+$pointsEarned pts",
+                    value = "+${summary.pointsEarned} pts",
                     accentColor = WarmGold,
                     modifier = Modifier.weight(1f)
                 )
                 DetectiveStatCard(
                     label = "Stars Earned",
-                    value = "$starsEarned / 3",
+                    value = "${summary.starsEarned} / 3",
                     accentColor = SuccessGreen,
                     modifier = Modifier.weight(1f)
                 )
