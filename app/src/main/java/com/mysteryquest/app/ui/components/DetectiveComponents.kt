@@ -148,9 +148,9 @@ fun PillBadge(
 @Composable
 fun StarRow(
     earnedStars: Int,
+    modifier: Modifier = Modifier,
     maxStars: Int = 3,
-    starSize: Dp = 18.dp,
-    modifier: Modifier = Modifier
+    starSize: Dp = 18.dp
 ) {
     Row(
         modifier = modifier,

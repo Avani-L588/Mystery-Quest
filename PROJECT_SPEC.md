@@ -151,24 +151,28 @@ Detected local environment (verified 2026-12-12):
 - **Milestone 4: Smart Hints** — *Implemented & Unit-Tested* (`HintEngine` deterministic thresholds over attempts, elapsed time, and prior hints; rapid-tap bypass prevention; Detective Clue Notebook UI updates)
 - **Milestone 5: Adaptive Difficulty** — *Implemented & Unit-Tested* (`AdaptiveDifficultyEngine` rule-based progression, next-puzzle selection with fallback, extra-assistance linkage to `HintEngine`, Completion screen feedback)
 - **Milestone 6: Progress Persistence (DataStore)** — *Implemented & Unit-Tested* (`DataStoreProgressRepository`, `ViewModelProvider.Factory` wiring, splash load guard, and restart persistence verification)
-- **Milestone 7: Final Integration, Testing & Documentation** — *Pending*
+- **Milestone 7: Final Integration, Testing & Documentation** — *Implemented & Automated-Verified; Device Launch Pending* (`EndToEndWorkflowTest`, `lintDebug`, offline check, `README.md`, `TESTING.md`, `BUG_LOG.md`, `AI_USAGE.md`, `DEMO_AND_VIVA.md`)
 
 ### Completed Features
-- Milestone 1 foundation: Android Gradle project (`com.mysteryquest.app`), dark detective Material 3 theme, adaptive vector launcher icon, offline `AndroidManifest.xml`.
-- Milestone 2 UI foundation: `MysteryModels.kt`, `DetectiveComponents.kt`, and all 8 screen layouts wired in `MysteryQuestNavHost`.
-- Milestone 3 puzzle engine: `PuzzleCatalog` (15 puzzles), `AnswerValidator`, `ScoringEngine`, and `MysteryQuestViewModel`.
-- Milestone 4 smart hints: `HintEngine` (3-level progressive clues, attempt/time thresholds, anti-bypass lock, struggle auto-suggestion) + live elapsed timer in `PuzzleScreen`.
-- Milestone 5 adaptive difficulty: `AdaptiveDifficultyEngine` (increase/decrease/maintain rules, next-puzzle selection, fallback handling, transparent Completion screen feedback).
-- Milestone 6 local persistence: `DataStoreProgressRepository` + `ProgressStorage` abstraction saving and restoring scores, stars, unlocks, completed puzzles, and adaptive metrics offline across restarts.
+- All 5 approved core features implemented and verified at unit/integration level:
+  1. Mystery Challenges (15 puzzles across 3 categories, validation, explanations, duplicate-score prevention)
+  2. Smart Hint System (3-level rule-based progressive clues)
+  3. Adaptive Difficulty (deterministic increase/decrease/maintain rules + next-puzzle selection)
+  4. Progress Tracking (Jetpack DataStore persistence across simulated restarts)
+  5. Mystery Map (Locked, Unlocked, In-Progress, Completed states + star ratings + lock enforcement)
+- Complete documentation suite (`PROJECT_SPEC.md`, `README.md`, `TESTING.md`, `BUG_LOG.md`, `AI_USAGE.md`, `DEMO_AND_VIVA.md`).
 
 ### Pending Features
-- Milestone 7: Final Integration, Full End-to-End Verification, `README.md`, `TESTING.md`, `BUG_LOG.md`, `AI_USAGE.md`, and Demo/Viva Prep
+- None in code scope. Physical device or Android Studio AVD launch & visual inspection remain to be run by the student (see `TESTING.md`).
 
 ### Known Bugs
 - Fixed during Milestone 1: `ic_launcher_foreground.xml` used `android:strokeCap` instead of `android:strokeLineCap` (resolved and rebuilt cleanly).
-- Fixed during Milestone 6 test authoring: `ProgressPersistenceTest` initially asserted synchronous `isLoaded` on an `UnconfinedTestDispatcher` while DataStore ran on `Dispatchers.IO`; updated test to await `uiState.first { it.isLoaded }` and DataStore flush.
+- Fixed during Milestone 6: `ProgressPersistenceTest` async `Dispatchers.IO` wait (resolved and passing).
+- No open critical bugs reported by compiler, Android Lint (`0 errors`), or unit/integration test suite (`16/16` passing).
 
 ### Testing Status
-- Build Testing (`./gradlew assembleDebug`): **PASS** (`app-debug.apk` built cleanly after Milestone 6 edits).
-- Unit Testing (`./gradlew testDebugUnitTest`): **PASS** (15/15 passed: `FoundationSmokeTest` 1/1, `PuzzleEngineTest` 4/4, `HintEngineTest` 3/3, `AdaptiveDifficultyTest` 5/5, `ProgressPersistenceTest` 2/2).
-- Device / Emulator Launch & Interactive UI Testing: **NOT TESTED** (no AVD configured yet in `~/.android/avd`).
+- Build Testing (`.\gradlew.bat assembleDebug`): **PASS** (`app-debug.apk` built cleanly after final code edits).
+- Android Lint (`.\gradlew.bat lintDebug`): **PASS** (`0 errors, 16 warnings`).
+- Unit & E2E Integration Testing (`.\gradlew.bat testDebugUnitTest`): **PASS** (`16/16` passed across `FoundationSmokeTest`, `PuzzleEngineTest`, `HintEngineTest`, `AdaptiveDifficultyTest`, `ProgressPersistenceTest`, `EndToEndWorkflowTest`).
+- Offline Manifest & URL Scan: **PASS** (`0` permissions in `AndroidManifest.xml`, `0` external URLs in `app/src/main`).
+- Device / Emulator Launch & Touch UI Testing: **NOT TESTED** (`0` attached `adb devices` and no AVD configured in `C:\Users\win11\.android\avd`).

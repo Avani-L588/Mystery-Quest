@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.math.max
 
 /**
@@ -44,6 +46,7 @@ class MysteryQuestViewModel(
 
     private val allPuzzles = PuzzleCatalog.allPuzzles
     private var activePuzzleStartTimeMs: Long = 0L
+    private val persistMutex = Mutex()
 
     private val _uiState = MutableStateFlow(
         if (progressStorage is InMemoryProgressStorage) {
@@ -120,7 +123,7 @@ class MysteryQuestViewModel(
             isLoaded = true
         )
         if (!alreadyCompleted) {
-            persistProgress(updatedProgress)
+            persistProgress()
         }
         return true
     }
@@ -340,7 +343,9 @@ class MysteryQuestViewModel(
                     lastCompletion = summary,
                     isLoaded = true
                 )
-                persistProgress(updatedProgress)
+                if (updatedProgress != prevProgress) {
+                    persistProgress()
+                }
                 true
             }
         }
@@ -371,18 +376,20 @@ class MysteryQuestViewModel(
                 lastCompletion = _uiState.value.lastCompletion,
                 isLoaded = true
             )
-            persistProgress(updatedProgress)
+            persistProgress()
         }
         return chosenId
     }
 
-    private fun persistProgress(progress: PlayerProgress) {
+    private fun persistProgress() {
         if (progressStorage is InMemoryProgressStorage && persistenceScope == null) {
             return
         }
         val scope = persistenceScope ?: viewModelScope
         scope.launch {
-            progressStorage.saveProgress(progress)
+            persistMutex.withLock {
+                progressStorage.saveProgress(_uiState.value.progress)
+            }
         }
     }
 
