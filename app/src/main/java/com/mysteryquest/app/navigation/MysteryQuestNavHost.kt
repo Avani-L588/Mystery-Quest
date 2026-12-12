@@ -76,6 +76,7 @@ fun MysteryQuestNavHost(
                 PuzzleScreen(
                     activeState = activeState,
                     currentScore = uiState.progress.totalScore,
+                    onTickElapsedTime = viewModel::refreshElapsedTime,
                     onAnswerChange = viewModel::onAnswerInputChanged,
                     onSubmitAnswer = {
                         if (viewModel.submitAnswer()) {

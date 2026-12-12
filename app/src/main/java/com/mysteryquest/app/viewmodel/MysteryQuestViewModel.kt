@@ -11,6 +11,8 @@ import com.mysteryquest.app.data.models.MysteryQuestUiState
 import com.mysteryquest.app.data.models.PlayerProgress
 import com.mysteryquest.app.data.models.PuzzleCategory
 import com.mysteryquest.app.data.puzzles.PuzzleCatalog
+import com.mysteryquest.app.game.hints.HintEngine
+import com.mysteryquest.app.game.hints.HintRequestResult
 import com.mysteryquest.app.game.scoring.AnswerValidator
 import com.mysteryquest.app.game.scoring.ScoringEngine
 import com.mysteryquest.app.game.scoring.ValidationResult
@@ -21,12 +23,15 @@ import kotlinx.coroutines.flow.update
 import kotlin.math.max
 
 /**
- * Coordinates gameplay state, answer evaluation, scoring, and screen data
- * for Mystery Quest using reactive [StateFlow].
+ * Coordinates gameplay state, answer evaluation, progressive hints, scoring,
+ * and screen data for Mystery Quest using reactive [StateFlow].
  */
-class MysteryQuestViewModel : ViewModel() {
+class MysteryQuestViewModel(
+    private val timeProvider: () -> Long = { System.currentTimeMillis() }
+) : ViewModel() {
 
     private val allPuzzles = PuzzleCatalog.allPuzzles
+    private var activePuzzleStartTimeMs: Long = 0L
 
     private val _uiState = MutableStateFlow(
         buildUiState(
@@ -46,6 +51,7 @@ class MysteryQuestViewModel : ViewModel() {
 
         val puzzle = PuzzleCatalog.findById(puzzleId) ?: return false
         val alreadyCompleted = puzzleId in currentProgress.completedPuzzleIds
+        activePuzzleStartTimeMs = timeProvider()
 
         val updatedProgress = if (!alreadyCompleted) {
             currentProgress.copy(inProgressPuzzleId = puzzleId)
@@ -68,6 +74,7 @@ class MysteryQuestViewModel : ViewModel() {
             progress = updatedProgress,
             activePuzzle = ActivePuzzleState(
                 puzzle = puzzle,
+                elapsedSeconds = 0L,
                 alreadyCompleted = alreadyCompleted,
                 feedbackType = initialFeedbackType,
                 feedbackMessage = initialFeedbackMessage
@@ -75,6 +82,32 @@ class MysteryQuestViewModel : ViewModel() {
             lastCompletion = null
         )
         return true
+    }
+
+    /**
+     * Updates elapsed solving time and auto-suggestion status while the player
+     * is actively viewing a puzzle.
+     */
+    fun refreshElapsedTime() {
+        val active = _uiState.value.activePuzzle ?: return
+        val elapsed = ((timeProvider() - activePuzzleStartTimeMs) / 1000L).coerceAtLeast(0L)
+        val suggestHint = !active.alreadyCompleted && HintEngine.shouldSuggestHint(
+            totalHints = active.puzzle.hints.size,
+            hintsAlreadyShown = active.unlockedHintCount,
+            incorrectAttempts = active.incorrectAttempts,
+            elapsedSeconds = elapsed
+        )
+        if (elapsed != active.elapsedSeconds || suggestHint != active.isHintSuggested) {
+            _uiState.update { state ->
+                val currentActive = state.activePuzzle ?: return@update state
+                state.copy(
+                    activePuzzle = currentActive.copy(
+                        elapsedSeconds = elapsed,
+                        isHintSuggested = suggestHint
+                    )
+                )
+            }
+        }
     }
 
     fun onAnswerInputChanged(newText: String) {
@@ -92,13 +125,42 @@ class MysteryQuestViewModel : ViewModel() {
         }
     }
 
+    /**
+     * Evaluates a hint request via [HintEngine] so hints unlock strictly in order
+     * and cannot be bypassed by rapid repeated taps.
+     */
     fun requestHint() {
+        refreshElapsedTime()
         _uiState.update { state ->
             val active = state.activePuzzle ?: return@update state
-            val nextCount = (active.unlockedHintCount + 1).coerceAtMost(active.puzzle.hints.size)
-            state.copy(
-                activePuzzle = active.copy(unlockedHintCount = nextCount)
+            val elapsed = ((timeProvider() - activePuzzleStartTimeMs) / 1000L).coerceAtLeast(0L)
+            val decision = HintEngine.evaluateRequest(
+                totalHints = active.puzzle.hints.size,
+                hintsAlreadyShown = active.unlockedHintCount,
+                incorrectAttempts = active.incorrectAttempts,
+                elapsedSeconds = elapsed
             )
+
+            val updatedActive = when (decision) {
+                is HintRequestResult.Unlocked -> active.copy(
+                    unlockedHintCount = decision.newUnlockedCount,
+                    elapsedSeconds = elapsed,
+                    hintStatusMessage = decision.message,
+                    isHintSuggested = false
+                )
+
+                is HintRequestResult.BlockedBySequence -> active.copy(
+                    elapsedSeconds = elapsed,
+                    hintStatusMessage = decision.reason
+                )
+
+                HintRequestResult.AllRevealed -> active.copy(
+                    elapsedSeconds = elapsed,
+                    hintStatusMessage = "All ${active.puzzle.hints.size} progressive hints are already visible.",
+                    isHintSuggested = false
+                )
+            }
+            state.copy(activePuzzle = updatedActive)
         }
     }
 
@@ -107,6 +169,7 @@ class MysteryQuestViewModel : ViewModel() {
      * true when the puzzle is solved so the UI can navigate to completion.
      */
     fun submitAnswer(): Boolean {
+        refreshElapsedTime()
         val state = _uiState.value
         val active = state.activePuzzle ?: return false
         val puzzle = active.puzzle
@@ -137,10 +200,20 @@ class MysteryQuestViewModel : ViewModel() {
             }
 
             ValidationResult.Incorrect -> {
+                val newAttempts = active.incorrectAttempts + 1
+                val elapsed = ((timeProvider() - activePuzzleStartTimeMs) / 1000L).coerceAtLeast(0L)
+                val suggestHint = !active.alreadyCompleted && HintEngine.shouldSuggestHint(
+                    totalHints = puzzle.hints.size,
+                    hintsAlreadyShown = active.unlockedHintCount,
+                    incorrectAttempts = newAttempts,
+                    elapsedSeconds = elapsed
+                )
                 _uiState.update {
                     it.copy(
                         activePuzzle = active.copy(
-                            incorrectAttempts = active.incorrectAttempts + 1,
+                            incorrectAttempts = newAttempts,
+                            elapsedSeconds = elapsed,
+                            isHintSuggested = suggestHint,
                             feedbackType = AnswerFeedbackType.INCORRECT,
                             feedbackMessage = "Not quite right. Re-read the clue carefully or request a hint."
                         )

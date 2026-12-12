@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -39,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -61,16 +63,17 @@ import com.mysteryquest.app.ui.theme.MutedPurple
 import com.mysteryquest.app.ui.theme.SubtleBorder
 import com.mysteryquest.app.ui.theme.SuccessGreen
 import com.mysteryquest.app.ui.theme.WarmGold
+import kotlinx.coroutines.delay
 
 /**
- * Screen 4 & Screen 5: Puzzle Screen + Integrated Progressive Hint Interface
- * driven directly by [ActivePuzzleState] from the ViewModel.
+ * Screen 4 & Screen 5: Puzzle Screen + Rule-Based Progressive Hint Interface.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PuzzleScreen(
     activeState: ActivePuzzleState,
     currentScore: Int,
+    onTickElapsedTime: () -> Unit,
     onAnswerChange: (String) -> Unit,
     onSubmitAnswer: () -> Unit,
     onRequestHint: () -> Unit,
@@ -78,6 +81,13 @@ fun PuzzleScreen(
 ) {
     val puzzle = activeState.puzzle
     val hintsRemaining = activeState.unlockedHintCount < puzzle.hints.size
+
+    LaunchedEffect(puzzle.id) {
+        while (true) {
+            delay(1000L)
+            onTickElapsedTime()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -137,11 +147,30 @@ fun PuzzleScreen(
                         CategoryBadge(category = puzzle.category)
                         DifficultyBadge(difficulty = puzzle.difficulty)
                     }
-                    Text(
-                        text = "Wrong Attempts: ${activeState.incorrectAttempts}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.Timer,
+                                contentDescription = "Elapsed time",
+                                tint = ElectricBlue,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = "${activeState.elapsedSeconds}s",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ElectricBlue
+                            )
+                        }
+                        Text(
+                            text = "Errors: ${activeState.incorrectAttempts}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 DetectiveCardContainer(
@@ -252,7 +281,9 @@ fun PuzzleScreen(
 
                 HintInterfacePanel(
                     hints = puzzle.hints,
-                    unlockedCount = activeState.unlockedHintCount
+                    unlockedCount = activeState.unlockedHintCount,
+                    hintStatusMessage = activeState.hintStatusMessage,
+                    isHintSuggested = activeState.isHintSuggested
                 )
             }
         }
@@ -305,7 +336,9 @@ private fun FeedbackBanner(
 @Composable
 private fun HintInterfacePanel(
     hints: List<String>,
-    unlockedCount: Int
+    unlockedCount: Int,
+    hintStatusMessage: String,
+    isHintSuggested: Boolean
 ) {
     DetectiveCardContainer(
         modifier = Modifier.fillMaxWidth(),
@@ -316,25 +349,60 @@ private fun HintInterfacePanel(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Filled.Lightbulb,
-                    contentDescription = null,
-                    tint = WarmGold,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.Lightbulb,
+                        contentDescription = null,
+                        tint = WarmGold,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Detective Clue Notebook",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
                 Text(
-                    text = "Detective Clue Notebook",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold
+                    text = "$unlockedCount / ${hints.size}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = WarmGold
+                )
+            }
+
+            if (isHintSuggested && unlockedCount < hints.size) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = WarmGold.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, WarmGold.copy(alpha = 0.55f))
+                ) {
+                    Text(
+                        text = "Detective Tip: Need a nudge? Hint Level ${unlockedCount + 1} is available if you'd like assistance.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WarmGold,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+
+            if (hintStatusMessage.isNotBlank()) {
+                Text(
+                    text = hintStatusMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ElectricBlue
                 )
             }
 
             if (unlockedCount == 0) {
                 Text(
-                    text = "No clues revealed yet. Tap Request Hint if you get stuck—hints unlock progressively from gentle to strong.",
+                    text = "No clues revealed yet. Tap Hint for a gentle Level 1 clue; stronger clues unlock progressively as you test answers or spend time investigating.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -342,13 +410,18 @@ private fun HintInterfacePanel(
                 hints.forEachIndexed { index, hintText ->
                     val level = index + 1
                     val isUnlocked = level <= unlockedCount
+                    val isLatest = level == unlockedCount
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
                         color = if (isUnlocked) ElevatedCardSurface else MidnightBackground.copy(alpha = 0.5f),
                         border = BorderStroke(
                             1.dp,
-                            if (isUnlocked) WarmGold.copy(alpha = 0.45f) else LockedGrey.copy(alpha = 0.35f)
+                            when {
+                                isLatest -> WarmGold
+                                isUnlocked -> WarmGold.copy(alpha = 0.4f)
+                                else -> LockedGrey.copy(alpha = 0.35f)
+                            }
                         )
                     ) {
                         Row(
@@ -366,7 +439,7 @@ private fun HintInterfacePanel(
                             }
                             Column {
                                 Text(
-                                    text = "Hint Level $level",
+                                    text = if (isLatest) "Hint Level $level (Current)" else "Hint Level $level",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (isUnlocked) WarmGold else LockedGrey,
                                     fontWeight = FontWeight.Bold

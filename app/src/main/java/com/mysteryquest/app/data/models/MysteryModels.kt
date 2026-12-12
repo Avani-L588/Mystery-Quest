@@ -98,6 +98,9 @@ data class ActivePuzzleState(
     val answerInput: String = "",
     val incorrectAttempts: Int = 0,
     val unlockedHintCount: Int = 0,
+    val elapsedSeconds: Long = 0L,
+    val hintStatusMessage: String = "",
+    val isHintSuggested: Boolean = false,
     val feedbackType: AnswerFeedbackType = AnswerFeedbackType.NONE,
     val feedbackMessage: String = "",
     val alreadyCompleted: Boolean = false
