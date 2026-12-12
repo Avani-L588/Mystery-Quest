@@ -145,8 +145,8 @@ Detected local environment (verified 2026-12-12):
 ---
 
 ## 14. Development Milestones & Status
-- **Milestone 1: Project Foundation** — *Implemented & Build-Verified* (project setup, Material 3 detective theme, basic navigation, debug APK built, smoke unit test passing; emulator/device launch pending AVD or connected device)
-- **Milestone 2: UI Foundation** — *Pending*
+- **Milestone 1: Project Foundation** — *Implemented & Build-Verified* (project setup, Material 3 detective theme, basic navigation, debug APK built)
+- **Milestone 2: UI Foundation** — *Implemented & Build-Verified* (Splash, Home, Mystery Map, Puzzle + Hint Interface, Completion, Progress, All-Cases-Finished screens, and full route navigation)
 - **Milestone 3: Puzzle Engine** — *Pending*
 - **Milestone 4: Smart Hints** — *Pending*
 - **Milestone 5: Adaptive Difficulty** — *Pending*
@@ -154,12 +154,12 @@ Detected local environment (verified 2026-12-12):
 - **Milestone 7: Final Integration, Testing & Documentation** — *Pending*
 
 ### Completed Features
-- Milestone 1 foundation: Android Gradle project (`com.mysteryquest.app`), dark detective Material 3 theme, adaptive vector launcher icon, offline `AndroidManifest.xml`, and basic 4-route Compose navigation (`Splash` -> `Home` -> `Mystery Map` / `Progress`).
+- Milestone 1 foundation: Android Gradle project (`com.mysteryquest.app`), dark detective Material 3 theme, adaptive vector launcher icon, offline `AndroidManifest.xml`.
+- Milestone 2 UI foundation: `MysteryModels.kt`, `DetectiveComponents.kt` (offline Canvas detective glow background, badges, stars, stat cards), and all 8 screen layouts (`SplashScreen`, `HomeScreen`, `MysteryMapScreen`, `PuzzleScreen` + Hint panel, `PuzzleCompletionScreen`, `ProgressScreen`, `AllCasesFinishedScreen`) wired in `MysteryQuestNavHost`.
 
 ### Pending Features
-- Milestone 2: Full UI Foundation screens (Mystery Map case grid, Puzzle screen, Completion state, Progress layout)
-- Milestone 3: Mystery Challenges (15 puzzles across 3 categories, validation, scoring, explanations)
-- Milestone 4: Smart Hint System (3-level progressive rule-based clues)
+- Milestone 3: Mystery Challenges (15 puzzles across 3 categories, ViewModel, validation, scoring, duplicate-scoring prevention, explanations)
+- Milestone 4: Smart Hint System (3-level progressive rule-based clues with time & attempt thresholds)
 - Milestone 5: Adaptive Difficulty Engine
 - Milestone 6: Local Progress Tracking (DataStore)
 
@@ -167,6 +167,6 @@ Detected local environment (verified 2026-12-12):
 - Fixed during Milestone 1: `ic_launcher_foreground.xml` used `android:strokeCap` instead of `android:strokeLineCap` (resolved and rebuilt cleanly).
 
 ### Testing Status
-- Build Testing (`./gradlew assembleDebug`): **PASS** (`app-debug.apk` built cleanly).
-- Unit Testing (`./gradlew testDebugUnitTest`): **PASS** (`FoundationSmokeTest`: 1/1 passed).
-- Device / Emulator Launch Testing: **NOT TESTED** (no AVD configured yet in `~/.android/avd`; ready to install and launch in Android Studio or on a connected device/emulator).
+- Build Testing (`./gradlew assembleDebug`): **PASS** (`app-debug.apk` built cleanly after Milestone 2 edits).
+- Unit Testing (`./gradlew testDebugUnitTest`): **PASS** (`FoundationSmokeTest`: 2/2 passed).
+- Device / Emulator Launch & UI Navigation Testing: **NOT TESTED** (no AVD configured yet in `~/.android/avd`).
