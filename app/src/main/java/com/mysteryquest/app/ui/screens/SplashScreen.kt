@@ -39,15 +39,25 @@ import kotlinx.coroutines.delay
  * Screen 1: Splash Screen with a restrained entrance animation before opening Home.
  */
 @Composable
-fun SplashScreen(onFinished: () -> Unit) {
+fun SplashScreen(
+    isDataLoaded: Boolean = true,
+    onFinished: () -> Unit
+) {
     val alpha = remember { Animatable(0f) }
     val scale = remember { Animatable(0.88f) }
+    val minAnimationDone = remember { androidx.compose.runtime.mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         alpha.animateTo(targetValue = 1f, animationSpec = tween(durationMillis = 550))
         scale.animateTo(targetValue = 1f, animationSpec = tween(durationMillis = 450))
         delay(500)
-        onFinished()
+        minAnimationDone.value = true
+    }
+
+    LaunchedEffect(minAnimationDone.value, isDataLoaded) {
+        if (minAnimationDone.value && isDataLoaded) {
+            onFinished()
+        }
     }
 
     DetectiveBackground {

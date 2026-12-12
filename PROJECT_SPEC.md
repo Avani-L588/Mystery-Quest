@@ -111,13 +111,13 @@ Clean layered architecture under package `com.mysteryquest.app`:
 
 ---
 
-## 12. Storage Design (Planned for Milestone 6)
-- Jetpack DataStore (`androidx.datastore:datastore-preferences`) storing:
+## 12. Storage Design (Implemented in Milestone 6)
+- Jetpack Preferences DataStore (`androidx.datastore:datastore-preferences:1.1.7`, file `mystery_quest_progress`) via `DataStoreProgressRepository` storing:
   - `total_score` (Int)
   - `completed_puzzle_ids` (StringSet)
   - `unlocked_puzzle_ids` (StringSet)
   - `in_progress_puzzle_id` (String)
-  - `puzzle_stars_serialized` (String, e.g. `id:stars` entries)
+  - `puzzle_stars_serialized` (String, `id:stars` pairs)
   - `current_difficulty` (String)
   - `consecutive_good_solves` (Int)
   - `recent_struggles` (Int)
@@ -150,7 +150,7 @@ Detected local environment (verified 2026-12-12):
 - **Milestone 3: Puzzle Engine** — *Implemented & Unit-Tested* (15 predefined puzzles across 3 categories, `AnswerValidator`, `ScoringEngine`, `MysteryQuestViewModel`, and live UI state binding)
 - **Milestone 4: Smart Hints** — *Implemented & Unit-Tested* (`HintEngine` deterministic thresholds over attempts, elapsed time, and prior hints; rapid-tap bypass prevention; Detective Clue Notebook UI updates)
 - **Milestone 5: Adaptive Difficulty** — *Implemented & Unit-Tested* (`AdaptiveDifficultyEngine` rule-based progression, next-puzzle selection with fallback, extra-assistance linkage to `HintEngine`, Completion screen feedback)
-- **Milestone 6: Progress Persistence (DataStore)** — *Pending*
+- **Milestone 6: Progress Persistence (DataStore)** — *Implemented & Unit-Tested* (`DataStoreProgressRepository`, `ViewModelProvider.Factory` wiring, splash load guard, and restart persistence verification)
 - **Milestone 7: Final Integration, Testing & Documentation** — *Pending*
 
 ### Completed Features
@@ -159,15 +159,16 @@ Detected local environment (verified 2026-12-12):
 - Milestone 3 puzzle engine: `PuzzleCatalog` (15 puzzles), `AnswerValidator`, `ScoringEngine`, and `MysteryQuestViewModel`.
 - Milestone 4 smart hints: `HintEngine` (3-level progressive clues, attempt/time thresholds, anti-bypass lock, struggle auto-suggestion) + live elapsed timer in `PuzzleScreen`.
 - Milestone 5 adaptive difficulty: `AdaptiveDifficultyEngine` (increase/decrease/maintain rules, next-puzzle selection, fallback handling, transparent Completion screen feedback).
+- Milestone 6 local persistence: `DataStoreProgressRepository` + `ProgressStorage` abstraction saving and restoring scores, stars, unlocks, completed puzzles, and adaptive metrics offline across restarts.
 
 ### Pending Features
-- Milestone 6: Local Progress Tracking (Jetpack DataStore persistence)
-- Milestone 7: Final Integration, Full Testing, `README.md`, `TESTING.md`, `BUG_LOG.md`, `AI_USAGE.md`, and Demo/Viva Prep
+- Milestone 7: Final Integration, Full End-to-End Verification, `README.md`, `TESTING.md`, `BUG_LOG.md`, `AI_USAGE.md`, and Demo/Viva Prep
 
 ### Known Bugs
 - Fixed during Milestone 1: `ic_launcher_foreground.xml` used `android:strokeCap` instead of `android:strokeLineCap` (resolved and rebuilt cleanly).
+- Fixed during Milestone 6 test authoring: `ProgressPersistenceTest` initially asserted synchronous `isLoaded` on an `UnconfinedTestDispatcher` while DataStore ran on `Dispatchers.IO`; updated test to await `uiState.first { it.isLoaded }` and DataStore flush.
 
 ### Testing Status
-- Build Testing (`./gradlew assembleDebug`): **PASS** (`app-debug.apk` built cleanly after Milestone 5 edits).
-- Unit Testing (`./gradlew testDebugUnitTest`): **PASS** (13/13 passed: `FoundationSmokeTest` 1/1, `PuzzleEngineTest` 4/4, `HintEngineTest` 3/3, `AdaptiveDifficultyTest` 5/5).
+- Build Testing (`./gradlew assembleDebug`): **PASS** (`app-debug.apk` built cleanly after Milestone 6 edits).
+- Unit Testing (`./gradlew testDebugUnitTest`): **PASS** (15/15 passed: `FoundationSmokeTest` 1/1, `PuzzleEngineTest` 4/4, `HintEngineTest` 3/3, `AdaptiveDifficultyTest` 5/5, `ProgressPersistenceTest` 2/2).
 - Device / Emulator Launch & Interactive UI Testing: **NOT TESTED** (no AVD configured yet in `~/.android/avd`).

@@ -1,6 +1,9 @@
 package com.mysteryquest.app.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
 import com.mysteryquest.app.data.models.ActivePuzzleState
 import com.mysteryquest.app.data.models.AnswerFeedbackType
 import com.mysteryquest.app.data.models.CaseStatus
@@ -11,35 +14,68 @@ import com.mysteryquest.app.data.models.MysteryQuestUiState
 import com.mysteryquest.app.data.models.PlayerProgress
 import com.mysteryquest.app.data.models.PuzzleCategory
 import com.mysteryquest.app.data.puzzles.PuzzleCatalog
+import com.mysteryquest.app.data.repository.DataStoreProgressRepository
+import com.mysteryquest.app.data.repository.InMemoryProgressStorage
+import com.mysteryquest.app.data.repository.ProgressStorage
 import com.mysteryquest.app.game.difficulty.AdaptiveDifficultyEngine
 import com.mysteryquest.app.game.hints.HintEngine
 import com.mysteryquest.app.game.hints.HintRequestResult
 import com.mysteryquest.app.game.scoring.AnswerValidator
 import com.mysteryquest.app.game.scoring.ScoringEngine
 import com.mysteryquest.app.game.scoring.ValidationResult
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlin.math.max
 
 /**
  * Coordinates gameplay state, answer evaluation, progressive hints,
- * adaptive difficulty, scoring, and screen data using reactive [StateFlow].
+ * adaptive difficulty, and local DataStore progress persistence via [StateFlow].
  */
 class MysteryQuestViewModel(
-    private val timeProvider: () -> Long = { System.currentTimeMillis() }
+    private val progressStorage: ProgressStorage = InMemoryProgressStorage(),
+    private val timeProvider: () -> Long = { System.currentTimeMillis() },
+    private val persistenceScope: CoroutineScope? = null
 ) : ViewModel() {
 
     private val allPuzzles = PuzzleCatalog.allPuzzles
     private var activePuzzleStartTimeMs: Long = 0L
 
     private val _uiState = MutableStateFlow(
-        buildUiState(
-            progress = PlayerProgress(unlockedPuzzleIds = PuzzleCatalog.starterUnlockedIds)
-        )
+        if (progressStorage is InMemoryProgressStorage) {
+            buildUiState(
+                progress = progressStorage.initialProgress,
+                isLoaded = true
+            )
+        } else {
+            buildUiState(
+                progress = PlayerProgress(unlockedPuzzleIds = PuzzleCatalog.starterUnlockedIds),
+                isLoaded = false
+            )
+        }
     )
     val uiState: StateFlow<MysteryQuestUiState> = _uiState.asStateFlow()
+
+    init {
+        if (progressStorage !is InMemoryProgressStorage) {
+            val scope = persistenceScope ?: viewModelScope
+            scope.launch {
+                val restored = progressStorage.progressFlow.first()
+                _uiState.update { current ->
+                    buildUiState(
+                        progress = restored,
+                        activePuzzle = current.activePuzzle,
+                        lastCompletion = current.lastCompletion,
+                        isLoaded = true
+                    )
+                }
+            }
+        }
+    }
 
     /**
      * Opens an unlocked or completed case for gameplay. Returns true if allowed.
@@ -80,8 +116,12 @@ class MysteryQuestViewModel(
                 feedbackType = initialFeedbackType,
                 feedbackMessage = initialFeedbackMessage
             ),
-            lastCompletion = null
+            lastCompletion = null,
+            isLoaded = true
         )
+        if (!alreadyCompleted) {
+            persistProgress(updatedProgress)
+        }
         return true
     }
 
@@ -169,7 +209,7 @@ class MysteryQuestViewModel(
 
     /**
      * Validates the current answer, updates score/unlocks/adaptive difficulty on success,
-     * and returns true when the puzzle is solved so the UI can navigate to completion.
+     * persists progress locally, and returns true when solved.
      */
     fun submitAnswer(): Boolean {
         refreshElapsedTime()
@@ -297,8 +337,10 @@ class MysteryQuestViewModel(
                         feedbackType = AnswerFeedbackType.CORRECT,
                         feedbackMessage = "Case cracked!"
                     ),
-                    lastCompletion = summary
+                    lastCompletion = summary,
+                    isLoaded = true
                 )
+                persistProgress(updatedProgress)
                 true
             }
         }
@@ -326,16 +368,29 @@ class MysteryQuestViewModel(
             _uiState.value = buildUiState(
                 progress = updatedProgress,
                 activePuzzle = _uiState.value.activePuzzle,
-                lastCompletion = _uiState.value.lastCompletion
+                lastCompletion = _uiState.value.lastCompletion,
+                isLoaded = true
             )
+            persistProgress(updatedProgress)
         }
         return chosenId
+    }
+
+    private fun persistProgress(progress: PlayerProgress) {
+        if (progressStorage is InMemoryProgressStorage && persistenceScope == null) {
+            return
+        }
+        val scope = persistenceScope ?: viewModelScope
+        scope.launch {
+            progressStorage.saveProgress(progress)
+        }
     }
 
     private fun buildUiState(
         progress: PlayerProgress,
         activePuzzle: ActivePuzzleState? = null,
-        lastCompletion: CompletionSummary? = null
+        lastCompletion: CompletionSummary? = null,
+        isLoaded: Boolean
     ): MysteryQuestUiState {
         val caseItems = allPuzzles.map { puzzle ->
             val status = when {
@@ -368,7 +423,21 @@ class MysteryQuestViewModel(
             categoryProgress = catProgress,
             activePuzzle = activePuzzle,
             lastCompletion = lastCompletion,
-            isLoaded = true
+            isLoaded = isLoaded
         )
+    }
+
+    companion object {
+        fun provideFactory(context: Context): ViewModelProvider.Factory {
+            val appContext = context.applicationContext
+            return object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    return MysteryQuestViewModel(
+                        progressStorage = DataStoreProgressRepository(appContext)
+                    ) as T
+                }
+            }
+        }
     }
 }

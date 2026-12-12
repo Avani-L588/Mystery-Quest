@@ -2,6 +2,7 @@ package com.mysteryquest.app.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -26,7 +27,9 @@ import com.mysteryquest.app.viewmodel.MysteryQuestViewModel
 @Composable
 fun MysteryQuestNavHost(
     navController: NavHostController = rememberNavController(),
-    viewModel: MysteryQuestViewModel = viewModel()
+    viewModel: MysteryQuestViewModel = viewModel(
+        factory = MysteryQuestViewModel.provideFactory(LocalContext.current)
+    )
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -36,6 +39,7 @@ fun MysteryQuestNavHost(
     ) {
         composable(NavRoutes.SPLASH) {
             SplashScreen(
+                isDataLoaded = uiState.isLoaded,
                 onFinished = {
                     navController.navigate(NavRoutes.HOME) {
                         popUpTo(NavRoutes.SPLASH) { inclusive = true }
