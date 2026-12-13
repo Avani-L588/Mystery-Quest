@@ -19,3 +19,16 @@
 *.dex
 *.class
 local.properties
+
+# Mystery Quest - GitHub safety
+.gradle/
+.idea/
+**/build/
+release-key/
+app/release/
+*.jks
+*.keystore
+keystore.properties
+key.properties
+signing.properties
+local.properties
