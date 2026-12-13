@@ -23,6 +23,7 @@ local.properties
 # Mystery Quest - GitHub safety
 .gradle/
 .idea/
+.kotlin/
 **/build/
 release-key/
 app/release/
